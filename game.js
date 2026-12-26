@@ -113,10 +113,10 @@ function say(t, ms, act) {
 }
 
 // The bubble sits low, on the boards, and only goes up top when her head is down low.
-let low = false;
+let low = false, lift = 0;
 function seat() {
-  const el = $('say'); el.classList.toggle('top', low);
-  el.style.bottom = low ? '' : (view.parentNode.clientHeight - view.clientHeight + 14 + ($('game').hidden ? 0 : $('game').offsetHeight)) + 'px';
+  const el = $('say'); const high = low || lift > 0; el.classList.toggle('top', high);
+  el.style.bottom = high ? '' : (view.parentNode.clientHeight - view.clientHeight + 14 + ($('game').hidden ? 0 : $('game').offsetHeight)) + 'px';
 }
 const LOW = new Set(['roll', 'down', 'eat', 'drink']);
 
@@ -187,6 +187,26 @@ $('talk').onsubmit = e => { e.preventDefault(); const t = words.value; words.val
 const swap = () => { const typed = words.value || !micOK; $('send').hidden = !typed; $('mic').hidden = !!typed; };
 words.oninput = swap;
 
+/* typing: Summer stays put, the keyboard slides over the bottom and only the talk box rises above it */
+const app = $('app'), vv = window.visualViewport;
+function settle() {
+  if (!vv || vv.scale > 1.05) return;
+  const typing = document.activeElement === words;
+  lift = typing ? Math.max(0, app.offsetHeight - vv.height) : 0;
+  if (lift < 90) lift = 0;                         // a toolbar moving, not a keyboard
+  app.style.transform = typing && vv.pageTop > 0 ? `translateY(${vv.pageTop}px)` : '';
+  $('talk').style.transform = lift ? `translateY(${-lift}px)` : '';
+  $('talk').classList.toggle('up', lift > 0);
+  seat();
+}
+let tall = 0;
+const measure = () => { if (document.activeElement !== words) tall = app.offsetHeight; };
+measure(); addEventListener('resize', measure);
+words.addEventListener('touchend', e => { if (document.activeElement !== words) { e.preventDefault(); words.focus({preventScroll: true}); } });
+words.addEventListener('focus', () => { app.style.height = tall + 'px'; settle(); });
+words.addEventListener('blur', () => { app.style.height = ''; settle(); scrollTo(0, 0); });
+vv?.addEventListener('resize', settle); vv?.addEventListener('scroll', settle); addEventListener('scroll', settle);
+
 /* microphone: Claude's dictation where offered, else the browser's own */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let micOK = !!SR, live = false, rec;
@@ -205,9 +225,11 @@ $('mic').onclick = () => {
   if (dict) { dict.start().catch(e => { setLive(false); if (e?.code === 'not_granted') { dict = null; SR ? 0 : noMic(); } }); return; }
   rec = new SR(); rec.lang = 'en-AU'; rec.interimResults = true;
   let last = '';
+  const mine = rec, dead = setTimeout(() => { if (live && rec === mine) { try { mine.abort(); } catch {} noMic(); } }, 6000);
+  rec.onstart = () => clearTimeout(dead);
   rec.onresult = e => { last = [...e.results].map(x => x[0].transcript).join(' '); words.value = last; };
-  rec.onerror = e => { if (/not-allowed|audio-capture|service/.test(e.error)) { last = ''; noMic(); } };
-  rec.onend = () => { if (live) setLive(false); if (last) talk(last); };
+  rec.onerror = e => { clearTimeout(dead); if (/not-allowed|audio-capture|service/.test(e.error)) { last = ''; noMic(); } };
+  rec.onend = () => { clearTimeout(dead); if (live) setLive(false); if (last) talk(last); };
   try { rec.start(); } catch { noMic(); }
 };
 swap();
