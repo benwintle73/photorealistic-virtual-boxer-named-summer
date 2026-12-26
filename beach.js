@@ -168,7 +168,7 @@ const HOME = {x: 606, z: 1};
 // ball: x across at depth 1, z depth, h height, all in picture units at her feet
 const B = {x: HOME.x, z: 1, h: 0, roll: .6, r: 57, front: true, lip: 0, shade: 1, px: null}; let mode = 'rest', toss = null, drop = null;
 const FPS = 24, GO = 8, GRAB = 57, LET = 99;
-const MOUTH = [[56, 387, 521, 9.5], [59, 392, 541, 10], [62, 390, 556, 11.5], [64, 377, 521, 13], [66, 378, 534, 14], [68, 387, 586, 16], [70, 382, 630, 18], [72, 364, 589, 20], [74, 351, 598, 23], [76, 335, 700, 27], [78, 313, 846, 33], [80, 262, 884, 38], [82, 253, 748, 42], [84, 259, 643, 45], [86, 302, 608, 47], [88, 313, 574, 48], [90, 327, 572, 48], [93, 339, 573, 48], [107, 343, 575, 48]];
+const MOUTH = [[56, 387, 521, 9.5], [59, 392, 541, 10], [62, 390, 556, 11.5], [64, 377, 521, 13], [66, 378, 534, 14], [68, 387, 586, 16], [70, 382, 630, 18], [72, 364, 589, 20], [74, 351, 598, 23], [76, 335, 700, 27], [78, 311, 860, 33], [79, 290, 912, 36], [80, 262, 898, 38], [81, 255, 826, 40], [82, 253, 748, 42], [84, 259, 643, 45], [86, 302, 608, 47], [88, 313, 574, 48], [90, 327, 572, 48], [93, 339, 573, 48], [107, 343, 575, 48]];
 function mouth(f) { let i = MOUTH.findIndex(m => m[0] > f); if (i < 0) return MOUTH.at(-1); if (!i) return MOUTH[0]; const a = MOUTH[i - 1], b = MOUTH[i], k = (f - a[0]) / (b[0] - a[0]); return a.map((v, j) => v + (b[j] - v) * k); }
 async function fetchBall() {
   if (mode !== 'rest') return;
@@ -180,7 +180,7 @@ function letGo() { const m = mouth(107); mode = 'drop'; drop = {x: m[1], y: m[2]
 function moveBall(dt) {
   if (mode === 'rest') { Object.assign(B, {x: HOME.x, z: 1, h: 0, r: 57, front: true, lip: 0, px: null}); return; }
   if (mode === 'air') {
-    const f = B.v ? B.v.currentTime * FPS : GO, lead = (performance.now() - B.t0) / 1000;   // leaves the hand at once, then keeps time with her
+    const f = B.v ? shownFrame() : GO, lead = (performance.now() - B.t0) / 1000;   // leaves the hand at once, then keeps time with her
     let q = B.v ? clamp((f - GO + 1.5) / (GRAB - GO + 1.5)) : 0; q = Math.max(q, B.v ? 0 : clamp(lead * .5, 0, .12)); B.q = q = Math.max(B.q || 0, q);
     const z = 1 + 5 * (1 - (1 - Math.min(q / .92, 1)) ** 1.55), mid = .55;
     const h = q < mid ? 1.5 * 4 * (q / mid) * (1 - q / mid) : .74 * (1 - ((q - .83) / .28) ** 2);
@@ -189,7 +189,7 @@ function moveBall(dt) {
     if (f >= GRAB) { mode = 'mouth'; B.hit = false; B.q = 0; navigator.vibrate?.(18); }
     return;
   }
-  if (mode === 'mouth') { const m = mouth(B.v.currentTime * FPS - .5); B.px = [m[1], m[2], m[3]]; B.front = true; B.lip = 1; if (B.v.currentTime * FPS >= LET) letGo(); return; }
+  if (mode === 'mouth') { const f = shownFrame(), m = mouth(f); B.px = [m[1], m[2], m[3]]; B.front = true; B.lip = 1; if (f >= LET) letGo(); return; }
   if (mode === 'drop') {
     const d = drop, floor = 1265 - 57; d.vy += 2600 * dt; d.y += d.vy * dt; d.r += (57 - d.r) * Math.min(1, dt * 5);
     if (d.y > floor) { d.y = floor; thud(Math.min(.3, d.vy / 5000)); d.vy = d.vy > 190 ? -d.vy * .5 : 0; }
@@ -286,10 +286,15 @@ function sea(t) {
 }
 
 /* ---------- every frame ---------- */
-let prev = 0, seen = [-1, -1], ready = false;
+let prev = 0, ready = false;
+// seen: the time of the frame that is really on screen, so the ball stays in her mouth
+const seen = [0, 0], EXACT = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+function grab(i, t) { put(i + 1, vids[i]); seen[i] = Math.max(0, t); fresh[i] = true; }
+if (EXACT) vids.forEach((v, i) => { const src = () => v.currentSrc; const next = () => v.requestVideoFrameCallback((n, m) => { if (src() === v.src) grab(i, m.mediaTime); next(); }); next(); });
+const shownFrame = () => seen[cur] * FPS;
 function frame(ms) {
   requestAnimationFrame(frame); const dt = Math.min(.05, (ms - prev) / 1000); prev = ms; const t = ms / 1000 + (+Q.get('t') || 0);
-  vids.forEach((v, i) => { if (v.readyState >= 2 && !v.seeking && v.src && (v.currentTime !== seen[i] || !fresh[i]) && (i === cur || !v.paused)) { seen[i] = v.currentTime; put(i + 1, v); fresh[i] = true; } });
+  if (!EXACT) vids.forEach((v, i) => { if (v.readyState >= 2 && !v.seeking && v.src && (v.currentTime !== seen[i] || !fresh[i]) && (i === cur || !v.paused)) grab(i, v.currentTime - .5 / FPS); });
   fade += clamp((cur ? 1 : 0) - fade, -dt / .1, dt / .1);
   pan += ((LEFT.has(now) ? 1 : 0) - pan) * Math.min(1, dt * 7); V[0] = X0 + (3 - X0) * pan; g.setTransform(D * S, 0, 0, D * S, -V[0] * D * S, -V[1] * D * S);
   gl.uniform4f(U.view, ...V); gl.uniform1f(U.t, t % 4096); gl.uniform1f(U.mixB, fade); sea(t); moveBall(dt); drawBall(); gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -306,5 +311,5 @@ async function start() {
   for (const n of ['zoom', 'catch', 'tilt', 'bellyin', 'belly', 'bellyout', 'spin', 'paw', 'shake', 'down', 'speak', 'stand', 'up', 'sit']) await load(n).catch(() => {});
 }
 start();
-if (Q.has('test')) window.T = {act, B, get mode() { return mode; }, get now() { return now; }, get pose() { return pose; }, get busy() { return busy; }, vids, get cur() { return cur; }};
+if (Q.has('test')) window.T = {act, B, get mode() { return mode; }, get now() { return now; }, get pose() { return pose; }, get busy() { return busy; }, vids, get cur() { return cur; }, seen};
 }
