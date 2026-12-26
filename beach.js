@@ -132,8 +132,11 @@ function thud(v) {                                      // ball on sand
 
 /* ---------- Summer ---------- */
 const vids = [$('v0'), $('v1')], urls = {};
-const load = n => urls[n] ??= fetch(`beach/${n}.mp4`).then(r => { if (!r.ok) throw Error(n); return r.blob(); })
-  .then(b => URL.createObjectURL(new Blob([b], {type: 'video/mp4'}))).catch(e => { delete urls[n]; throw e; });
+async function grabClip(n) {                             // weak signal: try a few times before giving up
+  for (let k = 0; ; k++) try { const r = await fetch(`beach/${n}.mp4`); if (!r.ok) throw Error(n + ' ' + r.status); return URL.createObjectURL(new Blob([await r.blob()], {type: 'video/mp4'})); }
+    catch (e) { if (k > 2) throw e; await wait(500 * 2 ** k); }
+}
+const load = n => urls[n] ??= grabClip(n).catch(e => { delete urls[n]; throw e; });
 const LEFT = new Set(['belly', 'bellyin', 'bellyout']);      // her head is at the far left in these, so the camera slides across
 const LOOP = {sit: 'idle', up: 'up', belly: 'belly'}, INTO = {up: 'stand', belly: 'bellyin'}, OUT = {up: 'sit', belly: 'bellyout'};
 // Two players take turns: the next clip is ready on its first frame before the current one leaves the screen.
@@ -173,7 +176,7 @@ function mouth(f) { let i = MOUTH.findIndex(m => m[0] > f); if (i < 0) return MO
 async function fetchBall() {
   if (mode !== 'rest') return;
   const from = (GO - 1) / FPS, t = toss || {dx: 0}; mode = 'air'; B.t0 = performance.now(); B.curve = clamp(t.dx, -1, 1); B.v = null; navigator.vibrate?.(12);
-  const v = await show('zoom', false, from); B.v = v; sound('zoom', .9); pantTo(0);
+  let v; try { v = await show('zoom', false, from); } catch (e) { mode = 'rest'; throw e; } B.v = v; sound('zoom', .9); pantTo(0);
   await ended(v, .09); if (mode === 'mouth') letGo(); await show('idle', true); pantTo(.35);
 }
 function letGo() { const m = mouth(107); mode = 'drop'; drop = {x: m[1], y: m[2] + 8, vy: 0, vx: 210, r: m[3]}; }
@@ -236,7 +239,7 @@ const pts = new Map(); let G = null, tapAt = 0, tapT, tickles = 0, heat = 0, rub
 const later = fn => { clearTimeout(tapT); tapT = setTimeout(fn, 260); };
 function down(e) {
   e.preventDefault(); wake(); kick(); last = Date.now(); const p = at(e); pts.set(e.pointerId, p); try { stage.setPointerCapture(e.pointerId); } catch {}
-  if (pts.size === 1) { G = {a: p, p, path: 0, t: performance.now(), n: 1}; G.hold = setTimeout(() => { if (G && G.path < 28 && G.n === 1 && pose !== 'belly') { G.held = true; navigator.vibrate?.(25); act('belly'); } }, 480); }
+  if (pts.size === 1) { G = {a: p, p, path: 0, t: e.timeStamp, n: 1}; G.hold = setTimeout(() => { if (G && G.path < 28 && G.n === 1 && pose !== 'belly') { G.held = true; navigator.vibrate?.(25); act('belly'); } }, 480); }
   else if (G) { G.n = Math.max(G.n, pts.size); G.a2 = p; G.m2 = p; clearTimeout(G.hold); clearTimeout(tapT); }
 }
 function move(e) {
@@ -248,17 +251,17 @@ function move(e) {
 }
 function up(e) {
   if (!pts.delete(e.pointerId) || pts.size || !G) return; const s = G; G = null; clearTimeout(s.hold); if (s.held || s.rub || e.type === 'pointercancel') return;
-  const T = performance.now() - s.t;
+  const T = e.timeStamp - s.t;   // when the finger really moved, not when the phone got round to it
   if (s.n > 1) { const dy = s.dy2 || 0; if (Math.abs(dy) > 130) act(dy < 0 ? 'stand' : 'sit'); else if (T < 600) act('speak'); return; }
   const dx = s.p[0] - s.a[0], dy = s.p[1] - s.a[1], net = Math.hypot(dx, dy);
-  if (net > 90 && T < 1200) {
+  if (net > 90 && T < 1800) {
     if (pose === 'belly' && net < 260) return;
     if (Math.abs(dy) > Math.abs(dx)) { if (dy < 0) { toss = {dx: dx / Math.max(200, -dy)}; if (mode === 'rest' && !(busy && now === 'zoom')) act('fetch'); } else act('down'); }
     else act('spin'); return;
   }
   if (net > 40) return;
   if (pose === 'belly') { heat = Math.min(1, heat + .35); heart(...s.a); return; }
-  const n = performance.now(); if (n - tapAt < 320) { tapAt = 0; clearTimeout(tapT); return act('treat'); }
+  const n = e.timeStamp; if (n - tapAt < 340) { tapAt = 0; clearTimeout(tapT); return act('treat'); }
   tapAt = n; const p = s.a; later(() => {
     if (busy) { if (onHer(p)) heart(...p); return; }
     const o = NOSE[pose]; if (o && Math.hypot(p[0] - o[0], p[1] - o[1]) < 62) act('shake');
