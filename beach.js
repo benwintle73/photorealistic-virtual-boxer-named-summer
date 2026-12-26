@@ -115,9 +115,9 @@ const at = e => { const r = stage.getBoundingClientRect(); return [V[0] + (e.cli
 let ac, bufs = {}, pant;
 const LOUD = new Set(['tilt', 'paw', 'speak', 'down', 'catch', 'shake', 'spin', 'zoom', 'bellyin']);
 const buf = n => bufs[n] ??= fetch(`sounds/${n}.mp3`).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).catch(() => { delete bufs[n]; });
-async function sound(n, vol = 1, loop) {
+async function sound(n, vol = 1, loop, from = 0) {
   if (!ac) return; const b = await buf(n); if (!b) return;
-  const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; s.loop = !!loop; v.gain.value = vol; s.connect(v).connect(ac.destination); s.start(); return {s, v: v.gain};
+  const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; s.loop = !!loop; v.gain.value = vol; s.connect(v).connect(ac.destination); s.start(0, from); return {s, v: v.gain};
 }
 function wake() {
   if (ac) { if (ac.state !== 'running') ac.resume(); return; }
@@ -142,16 +142,20 @@ const LOOP = {sit: 'idle', up: 'up', belly: 'belly'}, INTO = {up: 'stand', belly
 // Two players take turns: the next clip is ready on its first frame before the current one leaves the screen.
 let cur = 0, fade = 0, pose = 'sit', now = '', busy = false, next = null, last = Date.now();
 async function show(name, loop, from = 0) {
-  const i = 1 - cur, v = vids[i], u = await load(name);
+  const i = 1 - cur, v = vids[i], u = await load(name); clearTimeout(resting);
   v.loop = loop; v.playbackRate = 1; v.src = u; fresh[i] = false; if (from) v.currentTime = from;
-  await v.play(); for (let k = 0; k < 40 && !fresh[i]; k++) await wait(16);
-  cur = i; now = name; const old = vids[1 - i]; setTimeout(() => { if (cur === i) old.pause(); }, 200);
+  await v.play().catch(e => { if (e.name !== 'NotAllowedError') throw e; blocked = v; }); for (let k = 0; k < 40 && !fresh[i]; k++) await wait(16);
+  cur = i; now = name; const old = vids[1 - i]; clearTimeout(resting); resting = setTimeout(() => old.pause(), 200);
   return v;
 }
-const fresh = [false, false];
-const ended = (v, tail) => new Promise(done => { const t = setInterval(() => { if (v.ended || v.duration - v.currentTime < tail) { clearInterval(t); done(); } }, 16); setTimeout(() => { clearInterval(t); done(); }, (v.duration || 5) * 1000 + 2500); });
-async function play(name, end, from) {
-  const v = await show(name, false, from); if (LOUD.has(name)) sound(name, .9); pantTo(0);
+const fresh = [false, false]; let resting, blocked = null, primed = false;
+const FROM = {tilt: 12, paw: 15, shake: 16, speak: 4, down: 9, spin: 14};                              // skips her sitting still first, so a touch is answered straight away
+const TAIL = {tilt: 86, paw: 91, shake: 91, speak: 86, down: 91, spin: 93, catch: 97};                 // back in her sit from here on
+const ended = (v, tail) => new Promise(done => { const n = now, t = setInterval(() => {
+  if (next && now === n) v.playbackRate = n === 'zoom' ? 1.6 : 2.4;                                     // another touch is waiting: hurry along
+  if (v.ended || v.duration - v.currentTime < tail || (TAIL[n] && v.currentTime * 24 >= TAIL[n])) { clearInterval(t); done(); } }, 16); setTimeout(() => { clearInterval(t); done(); }, (v.duration || 5) * 1000 + 2500); });
+async function play(name, end, from = (FROM[name] || 0) / 24) {
+  const v = await show(name, false, from); if (LOUD.has(name)) sound(name, .9, false, from); pantTo(0);
   await ended(v, .09); pose = end; await show(LOOP[end], true); pantTo(.35);
 }
 async function go(p) { if (p === pose) return; if (pose !== 'sit') await play(OUT[pose], 'sit'); if (p !== 'sit') await play(INTO[p], p); }
@@ -174,7 +178,7 @@ const FPS = 24, GO = 8, GRAB = 57, LET = 99;
 const MOUTH = [[56, 387, 521, 9.5], [59, 392, 541, 10], [62, 390, 556, 11.5], [64, 377, 521, 13], [66, 378, 534, 14], [68, 387, 586, 16], [70, 382, 630, 18], [72, 364, 589, 20], [74, 351, 598, 23], [76, 335, 700, 27], [78, 311, 860, 33], [79, 290, 912, 36], [80, 262, 898, 38], [81, 255, 826, 40], [82, 253, 748, 42], [84, 259, 643, 45], [86, 302, 608, 47], [88, 313, 574, 48], [90, 327, 572, 48], [93, 339, 573, 48], [107, 343, 575, 48]];
 function mouth(f) { let i = MOUTH.findIndex(m => m[0] > f); if (i < 0) return MOUTH.at(-1); if (!i) return MOUTH[0]; const a = MOUTH[i - 1], b = MOUTH[i], k = (f - a[0]) / (b[0] - a[0]); return a.map((v, j) => v + (b[j] - v) * k); }
 async function fetchBall() {
-  if (mode !== 'rest') return;
+  for (let k = 0; mode !== 'rest' && k < 150; k++) await wait(16);   // let the last throw settle
   const from = (GO - 1) / FPS, t = toss || {dx: 0}; mode = 'air'; B.t0 = performance.now(); B.curve = clamp(t.dx, -1, 1); B.v = null; navigator.vibrate?.(12);
   let v; try { v = await show('zoom', false, from); } catch (e) { mode = 'rest'; throw e; } B.v = v; sound('zoom', .9); pantTo(0);
   await ended(v, .09); if (mode === 'mouth') letGo(); await show('idle', true); pantTo(.35);
@@ -238,6 +242,7 @@ const onHer = ([x, y]) => pose === 'belly' ? y > 560 : x > 160 && x < 610 && y >
 const pts = new Map(); let G = null, tapAt = 0, tapT, tickles = 0, heat = 0, rubs = 0;
 const later = fn => { clearTimeout(tapT); tapT = setTimeout(fn, 260); };
 function down(e) {
+  if (e.isPrimary && pts.size) { pts.clear(); clearTimeout(G?.hold); G = null; }   // a lost touch must not make this one count as two fingers
   e.preventDefault(); wake(); kick(); last = Date.now(); const p = at(e); pts.set(e.pointerId, p); try { stage.setPointerCapture(e.pointerId); } catch {}
   if (pts.size === 1) { G = {a: p, p, path: 0, t: e.timeStamp, n: 1}; G.hold = setTimeout(() => { if (G && G.path < 28 && G.n === 1 && pose !== 'belly') { G.held = true; navigator.vibrate?.(25); act('belly'); } }, 480); }
   else if (G) { G.n = Math.max(G.n, pts.size); G.a2 = p; G.m2 = p; clearTimeout(G.hold); clearTimeout(tapT); }
@@ -250,22 +255,23 @@ function move(e) {
   if (G.path > 420 && G.path > net * 2 && onHer(p)) { G.rub = true; rubs += d; if (rubs > 380) { rubs = 0; heart(...p); navigator.vibrate?.(8); G.k = (G.k || 0) + 1; if (G.k % 9 === 0 && !busy) act('tilt'); } }
 }
 function up(e) {
+  if (e.type === 'pointerup') { wake(); kick(); }
   if (!pts.delete(e.pointerId) || pts.size || !G) return; const s = G; G = null; clearTimeout(s.hold); if (s.held || s.rub || e.type === 'pointercancel') return;
   const T = e.timeStamp - s.t;   // when the finger really moved, not when the phone got round to it
-  if (s.n > 1) { const dy = s.dy2 || 0; if (Math.abs(dy) > 130) act(dy < 0 ? 'stand' : 'sit'); else if (T < 600) act('speak'); return; }
+  if (s.n > 1) { const dy = s.dy2 || 0; if (Math.abs(dy) > 110) act(dy < 0 ? 'stand' : pose === 'sit' && !busy ? 'down' : 'sit'); else if (T < 600) act('speak'); return; }
   const dx = s.p[0] - s.a[0], dy = s.p[1] - s.a[1], net = Math.hypot(dx, dy);
   if (net > 90 && T < 1800) {
-    if (pose === 'belly' && net < 260) return;
-    if (Math.abs(dy) > Math.abs(dx)) { if (dy < 0) { toss = {dx: dx / Math.max(200, -dy)}; if (mode === 'rest' && !(busy && now === 'zoom')) act('fetch'); } else act('down'); }
+    if (pose === 'belly' && net < 200) return;
+    if (Math.abs(dy) > Math.abs(dx)) { if (dy < 0) { toss = {dx: dx / Math.max(200, -dy)}; if (now !== 'zoom') act('fetch'); } else act('down'); }
     else act('spin'); return;
   }
   if (net > 40) return;
   if (pose === 'belly') { heat = Math.min(1, heat + .35); heart(...s.a); return; }
   const n = e.timeStamp; if (n - tapAt < 340) { tapAt = 0; clearTimeout(tapT); return act('treat'); }
   tapAt = n; const p = s.a; later(() => {
-    if (busy) { if (onHer(p)) heart(...p); return; }
-    const o = NOSE[pose]; if (o && Math.hypot(p[0] - o[0], p[1] - o[1]) < 62) act('shake');
-    else if (p[1] > 1080 && onHer(p)) act('paw'); else { if (onHer(p)) heart(...p); act('tilt'); }
+    if (busy && onHer(p)) heart(...p);
+    const o = NOSE[pose]; if (o && Math.hypot(p[0] - o[0], p[1] - o[1]) < 88) act('shake');
+    else if (p[1] > 985 && p[0] > 110 && p[0] < 640) act('paw'); else { if (onHer(p)) heart(...p); act('tilt'); }
   });
 }
 stage.addEventListener('pointerdown', down); stage.addEventListener('pointermove', move); stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
@@ -292,12 +298,14 @@ function sea(t) {
 let prev = 0, ready = false;
 // seen: the time of the frame that is really on screen, so the ball stays in her mouth
 const seen = [0, 0], EXACT = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
-function grab(i, t) { put(i + 1, vids[i]); seen[i] = Math.max(0, t); fresh[i] = true; }
+let lastGrab = 0;
+function grab(i, t) { if (i === cur) lastGrab = performance.now(); put(i + 1, vids[i]); seen[i] = Math.max(0, t); fresh[i] = true; }
 if (EXACT) vids.forEach((v, i) => { const src = () => v.currentSrc; const next = () => v.requestVideoFrameCallback((n, m) => { if (src() === v.src) grab(i, m.mediaTime); next(); }); next(); });
 const shownFrame = () => seen[cur] * FPS;
 function frame(ms) {
   requestAnimationFrame(frame); const dt = Math.min(.05, (ms - prev) / 1000); prev = ms; const t = ms / 1000 + (+Q.get('t') || 0);
   if (!EXACT) vids.forEach((v, i) => { if (v.readyState >= 2 && !v.seeking && v.src && (v.currentTime !== seen[i] || !fresh[i]) && (i === cur || !v.paused)) grab(i, v.currentTime - .5 / FPS); });
+  else { const v = vids[cur]; if (v.readyState >= 2 && !v.paused && performance.now() - lastGrab > 150 && Math.abs(v.currentTime - seen[cur]) > .02) grab(cur, v.currentTime - .5 / FPS); }
   fade += clamp((cur ? 1 : 0) - fade, -dt / .1, dt / .1);
   pan += ((LEFT.has(now) ? 1 : 0) - pan) * Math.min(1, dt * 7); V[0] = X0 + (3 - X0) * pan; g.setTransform(D * S, 0, 0, D * S, -V[0] * D * S, -V[1] * D * S);
   gl.uniform4f(U.view, ...V); gl.uniform1f(U.t, t % 4096); gl.uniform1f(U.mixB, fade); sea(t); moveBall(dt); drawBall(); gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -305,7 +313,10 @@ function frame(ms) {
   if (!ready && fresh[cur] && beach.complete) { ready = true; cv.classList.add('on'); }
 }
 // Phones in low power mode will not start a video until they are touched.
-function kick() { const v = vids[cur]; if (v.src && v.paused && !v.ended) v.play().catch(() => {}); }
+function kick() {
+  if (blocked) { const b = blocked; blocked = null; b.play().catch(() => {}); }
+  const o = vids[1 - cur]; if (!primed && !busy && urls.idle) { primed = true; load('idle').then(() => {}); o.src = o.src || vids[cur].src; const u = o.src; o.play().then(() => { if (!busy && o.src === vids[cur].src && o.src === u && o !== vids[cur]) o.pause(); }).catch(() => { primed = false; }); }
+  const v = vids[cur]; if (v.src && v.paused && !v.ended) v.play().catch(() => {}); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { vids.forEach(v => v.pause()); ac?.suspend(); } else { kick(); ac?.resume(); last = Date.now(); } });
 async function start() {
   try { const u = await load('idle'); await beachUp; vids[0].src = u; vids[0].load(); vids[0].play().catch(() => {}); now = 'idle'; }
