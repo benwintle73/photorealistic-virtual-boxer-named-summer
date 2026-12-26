@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Summer wallpaper</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:#2b1a16;font:700 19px/1.25 "Baloo 2",ui-rounded,system-ui,sans-serif;user-select:none;-webkit-user-select:none;cursor:default}
+/* the wide verandah always covers the screen; if a screen is very wide, more is trimmed from the roof than the floor */
+#scene{position:absolute;aspect-ratio:2360/1344;width:max(100vw,calc(100vh*2360/1344));left:50%;top:75%;transform:translate(-50%,-75%);background:url(wide.jpg) center/100% 100%}
+/* her video sits in the middle of the scene with soft sides */
+#view{position:absolute;top:0;height:100%;left:33.8983%;width:32.5424%;-webkit-mask:url(edge.webp) center/100% 100% no-repeat;mask:url(edge.webp) center/100% 100% no-repeat}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;opacity:0}
+video.on{opacity:1}
+#clip{transition:opacity .16s linear}
+#light{position:absolute;inset:0;pointer-events:none;mix-blend-mode:multiply}
+#fx{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.h{position:absolute;width:26px;height:26px;margin:-13px;color:#ff5f6d;animation:up 1.4s ease-out forwards}
+@keyframes up{to{transform:translate(var(--x),-130px) scale(1.3);opacity:0}}
+/* her words go on the red wall beside her, never over her */
+#say{position:absolute;left:59.5%;top:23%;max-width:min(380px,26vw);background:#fff4e3;color:#3a211a;border-radius:22px;padding:10px 20px 8px;opacity:0;transform:translateX(-8px) scale(.96);transform-origin:left;transition:opacity .25s,transform .25s;pointer-events:none;box-shadow:0 8px 28px #0006}
+#say.on{opacity:1;transform:none}
+#say:before{content:"";position:absolute;left:-11px;top:22px;border:11px solid transparent;border-left:0;border-right-color:#fff4e3}
+#do{position:fixed;left:32px;top:50%;transform:translate(-16px,-50%);display:flex;flex-direction:column;gap:8px;opacity:0;pointer-events:none;transition:opacity .3s,transform .3s}
+.near #do{opacity:1;transform:translate(0,-50%);pointer-events:auto}
+#do button{font:inherit;font-size:17px;color:#fff4e3;background:#2b1a16d9;border:0;border-radius:22px;height:44px;padding:0 22px;text-align:left;cursor:pointer}
+#do button:hover{background:#8a2f38}
+#do button:active{transform:scale(.96)}
+:focus-visible{outline:3px solid #ffd79a;outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="scene">
+  <div id="view">
+    <video id="idle" muted playsinline loop autoplay disablepictureinpicture></video>
+    <video id="up" muted playsinline loop disablepictureinpicture></video>
+    <video id="clip" muted playsinline disablepictureinpicture></video>
+  </div>
+  <div id="light"></div>
+  <div id="fx"></div>
+  <div id="say" role="status"></div>
+</div>
+<nav id="do"></nav>
+<script src="lines.js"></script>
+<script src="wallpaper.js"></script>
+</body>
+</html>
