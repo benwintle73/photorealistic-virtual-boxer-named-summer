@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Summer</title>
-<meta name="claude:search" content="A photo-real virtual pet game starring Summer, a silly boxer dog on a country verandah. Talk or type to her and she answers, ask for tricks such as paw, spin and roll over, pat her with a finger, or play treat toss, bubbles and the bowl shuffle. Full-screen video of the dog with a talk box and trick buttons below.">
+<meta name="claude:search" content="A photo-real virtual pet game starring Summer, a silly boxer dog on a country verandah. Talk or type to her and she answers, ask for tricks such as paw, sit and stand, feed her and fill her water, pat her or tickle her belly, or play treat toss, bubbles and the bowl shuffle. Full-screen video of the dog with a talk box and trick buttons below.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -26,6 +26,7 @@ button{border:0;cursor:pointer;touch-action:manipulation}
 @media(max-width:600px){#app{width:100vw}}
 #view{position:absolute;inset:0 0 calc(var(--panel) + env(safe-area-inset-bottom)) 0;touch-action:none;overflow:hidden}
 #view video,#view>img,#fx{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.base{opacity:0}.base.on{opacity:1}
 #clip{opacity:0;transition:opacity .16s linear}
 #clip.on{opacity:1}
 #clip.real{transition-duration:.45s}
@@ -36,9 +37,12 @@ button{border:0;cursor:pointer;touch-action:manipulation}
 h1{margin:0;font-size:26px;font-weight:800;line-height:1;text-shadow:0 2px 10px #0009}
 #love{font-size:15px;font-weight:700;text-shadow:0 1px 6px #000b;display:block;margin-top:2px}
 #mute{height:44px;padding:0 16px;border-radius:22px;background:#2b1a16b8;font-weight:700;font-size:15px}
-#say{position:absolute;z-index:4;left:50%;top:calc(66px + env(safe-area-inset-top));transform:translate(-50%,-8px) scale(.94);max-width:min(84%,400px);width:max-content;background:var(--cream);color:#3a211a;border-radius:22px;padding:9px 18px 8px;font-weight:700;font-size:18px;line-height:1.2;text-align:center;opacity:0;transition:.22s;pointer-events:none;box-shadow:0 6px 24px #0006}
+/* low on the boards so it never covers her face; .top when her head is down */
+#say{position:absolute;z-index:4;left:50%;transform:translate(-50%,8px) scale(.94);max-width:min(88%,400px);width:max-content;background:var(--cream);color:#3a211a;border-radius:20px;padding:7px 16px 6px;font-weight:700;font-size:17px;line-height:1.2;text-align:center;opacity:0;transition:opacity .22s,transform .22s;pointer-events:none;box-shadow:0 6px 24px #0006}
 #say.on{opacity:1;transform:translate(-50%,0)}
-#say:after{content:"";position:absolute;left:50%;bottom:-11px;border:12px solid transparent;border-bottom:0;border-top-color:var(--cream);transform:translateX(-50%)}
+#say.top{top:calc(66px + env(safe-area-inset-top))}
+#say:after{content:"";position:absolute;left:50%;top:-10px;border:11px solid transparent;border-top:0;border-bottom-color:var(--cream);transform:translateX(-50%)}
+#say.top:after{top:auto;bottom:-10px;border:11px solid transparent;border-bottom:0;border-top-color:var(--cream)}
 #panel{position:absolute;left:0;right:0;bottom:0;height:calc(var(--panel) + env(safe-area-inset-bottom));padding:10px 0 env(safe-area-inset-bottom);background:var(--dark);z-index:6}
 #talk{display:flex;gap:8px;padding:0 12px 10px;margin:0}
 #words{flex:1;height:48px;border-radius:24px;border:0;background:#fff4e31f;padding:0 18px;font-size:17px;user-select:text;-webkit-user-select:text}
@@ -81,7 +85,9 @@ h1{margin:0;font-size:26px;font-weight:800;line-height:1;text-shadow:0 2px 10px 
 <main id="app">
   <div id="view">
     <img src="still.jpg" alt="Summer the boxer sitting on the verandah">
-    <video id="idle" muted playsinline loop disablepictureinpicture></video>
+    <video id="idle" class="base" muted playsinline loop disablepictureinpicture></video>
+    <video id="up" class="base" muted playsinline loop disablepictureinpicture></video>
+    <video id="belly" class="base" muted playsinline loop disablepictureinpicture></video>
     <video id="clip" muted playsinline disablepictureinpicture></video>
     <canvas id="fx"></canvas>
     <div id="bone"></div>
