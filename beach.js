@@ -17,7 +17,7 @@ const Q = new URLSearchParams(location.search);
 const gl = cv.getContext('webgl', {alpha: false, antialias: false, powerPreference: 'low-power'});
 const VS = 'attribute vec2 a;varying vec2 u;void main(){u=a*.5+.5;gl_Position=vec4(a,0,1);}';
 const FS = `precision highp float;varying vec2 u;
-uniform sampler2D bg,A,B;uniform vec4 view;uniform float t,mixB,run,wetA,wetB,age,seed;
+uniform sampler2D bg,A,B;uniform vec4 view;uniform float t,mixB,run,age,seed;uniform vec3 wA,wS,wK,TA,TB;
 uniform vec4 ball;uniform vec3 bsh;uniform float roll,bfront,lip;
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
@@ -25,9 +25,10 @@ float lace(vec2 p){p+=vec2(n(p*1.7),n(p*1.7+9.))*.7;vec2 i=floor(p),f=fract(p);f
  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(x,y);vec2 q=i+o;float d=length(o+vec2(h(q),h(q+7.7))-f);if(d<a){b=a;a=d;}else if(d<b)b=d;}return 1.-smoothstep(.02,.2,b-a);}
 vec2 toBg(vec2 p){return vec2((p.x+113.)/.92/1080.,((p.y-487.)/.92+604.)/1920.);}
 vec3 back(vec2 p){vec2 q=toBg(p);if(q.y<.02)q.y=.02+(q.y-.02)*.2;return texture2D(bg,clamp(q,.001,.999)).rgb;}
-void dog(sampler2D s,vec2 p,out vec4 c,out float sh){c=vec4(0);sh=0.;
+void dog(sampler2D s,vec2 p,vec3 T,out vec4 c,out float sh){c=vec4(0);sh=0.;p=vec2(376.+(p.x-T.x)*T.z/T.y,HOR+(p.y-HOR)/T.y);
  if(p.x<2.||p.x>766.||p.y<1.||p.y>1343.)return;vec2 q=p/vec2(768.,1344.);
- vec3 k=texture2D(s,vec2(clamp(q.x*768.,1.,766.)/1152.,q.y)).rgb;
+ vec2 kq=vec2(clamp(q.x*768.,3.,764.)/1152.,q.y);vec3 k=texture2D(s,kq).rgb;
+ if(T.y<.6){vec2 o=vec2(1.1/1152.,.45/1344.),e=vec2(-.45/1152.,1.1/1344.);k=(texture2D(s,kq+o).rgb+texture2D(s,kq-o).rgb+texture2D(s,kq+e).rgb+texture2D(s,kq-e).rgb)*.25*vec3(.93,.89,.88);}
  vec2 r=clamp(q*vec2(384.,672.),1.,vec2(382.5,670.5).y);r.x=min(r.x,382.5);
  float a=texture2D(s,vec2((768.+r.x)/1152.,r.y/1344.)).g;a=smoothstep(.1,.92,a);
  sh=texture2D(s,vec2((768.+r.x)/1152.,(672.+r.y)/1344.)).g;sh=max(0.,(sh-.06)/.94);c=vec4(k*a,a);}
@@ -52,11 +53,13 @@ void main(){vec2 p=vec2(view.x+u.x*view.z,view.y+(1.-u.y)*view.w);
    float gl2=n(vec2(p.x*.25+t*1.5,p.y*2.2-t*3.));c+=smoothstep(.86,1.,gl2)*.13*w;}
   else c=back(p);
   // the wash runs up the sand and slides back out
-  if(p.y>shore-10.&&p.y<860.){
+  if(p.y>shore-10.&&p.y<1040.){
    float Z=1./s,X=(p.x-384.)/778.*Z;float Z0=778./(shore-HOR);
    float jag=(n(vec2(X*1.1+seed*3.1,seed))-.5)*1.5+(n(vec2(X*3.7,seed+t*.12))-.5)*.42+(n(vec2(X*11.,seed*2.+t*.3))-.5)*.12;
-   float Zw=Z0+.1-run*4.6+jag*run;float Zd=Z0-wetA*4.6+(n(vec2(X*1.1+3.1*wetB,wetB))-.5)*1.5*wetA;
-   float wet=smoothstep(-.25,.35,Z-Zd);vec3 sky=back(vec2(p.x+sin(p.y*.4+t)*1.5,HOR-(p.y-HOR)*.9-14.));
+   float L=min(4.6,Z0-3.8);float Zw=Z0+.1-run*L+jag*run;float wet=0.;
+   for(int i=0;i<3;i++){float a=i==0?wA.x:i==1?wA.y:wA.z,e=i==0?wS.x:i==1?wS.y:wS.z,k=i==0?wK.x:i==1?wK.y:wK.z;
+    wet=max(wet,k*smoothstep(-.25,.35,Z-(Z0-a*L+(n(vec2(X*1.1+3.1*e,e))-.5)*1.5*a)));}
+   vec3 sky=back(vec2(p.x+sin(p.y*.4+t)*1.5,HOR-(p.y-HOR)*.9-14.));
    c=mix(c,c*vec3(.66,.63,.62),wet*.85);c=mix(c,sky,wet*.2*smoothstep(3.2,7.,Z));
    float d=Z-Zw;float px=Z*Z/778.;float in1=smoothstep(-px,px,d);
    if(in1>0.){
@@ -74,7 +77,7 @@ void main(){vec2 p=vec2(view.x+u.x*view.z,view.y+(1.-u.y)*view.w);
     c=mix(c,film,in1);}
    c*=1.-.22*smoothstep(-.10,-.0,d)*(1.-in1);
   }}
- vec4 a,b;float sa,sb;dog(A,p,a,sa);if(mixB>0.){dog(B,p,b,sb);a=mix(a,b,mixB);sa=mix(sa,sb,mixB);}
+ vec4 a,b;float sa,sb;dog(A,p,TA,a,sa);if(mixB>0.){dog(B,p,TB,b,sb);a=mix(a,b,mixB);sa=mix(sa,sb,mixB);}
  if(p.y>HOR){c*=1.-vec3(.66,.60,.50)*sa;
   if(bsh.z>0.){vec2 q=(p-bsh.xy)/vec2(bsh.z,bsh.z*.34);float o=smoothstep(1.25,.1,length(q));c*=1.-vec3(.62,.56,.46)*o*ball.w;}}
  vec4 bl=ballAt(p);if(bfront<.5)c=c*(1.-bl.a)+bl.rgb;
@@ -102,22 +105,25 @@ cv.addEventListener('webglcontextrestored', () => { setup(); put(0, beach); });
 
 let V = [0, 0, 1, 1], S = 1, D = 1, X0 = 0, pan = 0;                    // part of the picture on screen, screen px per picture px
 function size() {
+  // opened from the home screen an iPhone leaves the bottom strip out of the page height
+  const solo = navigator.standalone || matchMedia('(display-mode: standalone)').matches, tall = screen.height;
+  stage.style.height = (solo && innerHeight > innerWidth && tall > innerHeight && tall - innerHeight < 150 ? tall : innerHeight) + 'px';
   const w = stage.clientWidth, h = stage.clientHeight; D = Math.min(devicePixelRatio || 1, 2);
-  for (const c of [cv, top2]) { c.width = Math.round(w * D); c.height = Math.round(h * D); }
+  for (const c of [cv, top2]) { const cw = Math.round(w * D), ch = Math.round(h * D); if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; } }
   let vh = 1405, vw = vh * w / h; if (vw > 720) { vw = 720; vh = vw * h / w; }
   X0 = Math.max(3, 376 - vw / 2); V = [X0, 1352 - vh, vw, vh]; S = w / vw;
   gl.viewport(0, 0, cv.width, cv.height); g.setTransform(D * S, 0, 0, D * S, -V[0] * D * S, -V[1] * D * S);
 }
-addEventListener('resize', size); size();
+addEventListener('resize', size); addEventListener('orientationchange', () => setTimeout(size, 300)); addEventListener('pageshow', () => setTimeout(size, 300)); size();
 const at = e => { const r = stage.getBoundingClientRect(); return [V[0] + (e.clientX - r.left) / S, V[1] + (e.clientY - r.top) / S]; };
 
 /* ---------- sound starts with the first touch ---------- */
 let ac, bufs = {}, pant;
 const LOUD = new Set(['tilt', 'paw', 'speak', 'down', 'catch', 'shake', 'spin', 'zoom', 'bellyin']);
 const buf = n => bufs[n] ??= fetch(`sounds/${n}.mp3`).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).catch(() => { delete bufs[n]; });
-async function sound(n, vol = 1, loop, from = 0) {
+async function sound(n, vol = 1, loop, from = 0, rate = 1) {
   if (!ac) return; const b = await buf(n); if (!b) return;
-  const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; s.loop = !!loop; v.gain.value = vol; s.connect(v).connect(ac.destination); s.start(0, from); return {s, v: v.gain};
+  const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; s.loop = !!loop; v.gain.value = vol; s.connect(v).connect(ac.destination); s.playbackRate.value = rate; s.start(0, from); return {s, v: v.gain};
 }
 function wake() {
   if (ac) { if (ac.state !== 'running') ac.resume(); return; }
@@ -133,7 +139,7 @@ function thud(v) {                                      // ball on sand
 /* ---------- Summer ---------- */
 const vids = [$('v0'), $('v1')], urls = {};
 async function grabClip(n) {                             // weak signal: try a few times before giving up
-  for (let k = 0; ; k++) try { const r = await fetch(`beach/${n}.mp4`); if (!r.ok) throw Error(n + ' ' + r.status); return URL.createObjectURL(new Blob([await r.blob()], {type: 'video/mp4'})); }
+  for (let k = 0; ; k++) try { const r = await fetch(`beach/${n}.mp4?v=3`); if (!r.ok) throw Error(n + ' ' + r.status); return URL.createObjectURL(new Blob([await r.blob()], {type: 'video/mp4'})); }
     catch (e) { if (k > 2) throw e; await wait(500 * 2 ** k); }
 }
 const load = n => urls[n] ??= grabClip(n).catch(e => { delete urls[n]; throw e; });
@@ -141,33 +147,109 @@ const LEFT = new Set(['belly', 'bellyin', 'bellyout']);      // her head is at t
 const LOOP = {sit: 'idle', up: 'up', belly: 'belly'}, INTO = {up: 'stand', belly: 'bellyin'}, OUT = {up: 'sit', belly: 'bellyout'};
 // Two players take turns: the next clip is ready on its first frame before the current one leaves the screen.
 let cur = 0, fade = 0, pose = 'sit', now = '', busy = false, next = null, last = Date.now();
-async function show(name, loop, from = 0) {
+// Where each player's Summer stands: x across, s size (1 = right in front of you), z -1 = mirrored; f moves her with the clip.
+const FAR = .25, T = [0, 1].map(() => ({x: 376, s: 1, z: 1, f: null})); let place = 376, away = false;
+const RATE = {zoom: .8, dash: .9};
+async function show(name, loop, from = 0, f = null) {
   const i = 1 - cur, v = vids[i], u = await load(name); clearTimeout(resting);
-  v.loop = loop; v.playbackRate = 1; v.src = u; fresh[i] = false; if (from) v.currentTime = from;
-  await v.play().catch(e => { if (e.name !== 'NotAllowedError') throw e; blocked = v; }); for (let k = 0; k < 40 && !fresh[i]; k++) await wait(16);
+  T[i] = f ? {x: 376, s: 1, z: 1, f} : {x: away ? place : 376, s: away ? FAR : 1, z: 1, f: null};
+  v.loop = loop; fresh[i] = false; want[i] = from; v.src = u; if (from) v.currentTime = from; v.playbackRate = v.defaultPlaybackRate = RATE[name] || 1;
+  await v.play().catch(e => { if (e.name !== 'NotAllowedError') throw e; blocked = v; }); for (let k = 0; k < 150 && !fresh[i]; k++) { await wait(16); if (k > 18 && !fresh[i] && v.readyState >= 2 && !v.seeking && v.currentTime > from - .05) grab(i, v.currentTime); }
   cur = i; now = name; const old = vids[1 - i]; clearTimeout(resting); resting = setTimeout(() => old.pause(), 200);
   return v;
 }
+const want = [0, 0];                                      // never show a frame from before the point asked for
 const fresh = [false, false]; let resting, blocked = null, primed = false;
 const FROM = {tilt: 12, paw: 15, shake: 16, speak: 4, down: 9, spin: 14};                              // skips her sitting still first, so a touch is answered straight away
 const TAIL = {tilt: 86, paw: 91, shake: 91, speak: 86, down: 91, spin: 93, catch: 97};                 // back in her sit from here on
 const ended = (v, tail) => new Promise(done => { const n = now, t = setInterval(() => {
-  if (next && now === n) v.playbackRate = n === 'zoom' ? 1.6 : 2.4;                                     // another touch is waiting: hurry along
-  if (v.ended || v.duration - v.currentTime < tail || (TAIL[n] && v.currentTime * 24 >= TAIL[n])) { clearInterval(t); done(); } }, 16); setTimeout(() => { clearInterval(t); done(); }, (v.duration || 5) * 1000 + 2500); });
+  if (next && now === n && n !== 'zoom') v.playbackRate = 1.2;                                          // another touch is waiting: no dawdling
+  if (v.ended || (away && next) || v.duration - v.currentTime < tail || (TAIL[n] && v.currentTime * 24 >= TAIL[n])) { clearInterval(t); done(); } }, 16); setTimeout(() => { clearInterval(t); done(); }, (v.duration || 5) * 1000 + 2500); });
 async function play(name, end, from = (FROM[name] || 0) / 24) {
-  const v = await show(name, false, from); if (LOUD.has(name)) sound(name, .9, false, from); pantTo(0);
-  await ended(v, .09); pose = end; await show(LOOP[end], true); pantTo(.35);
+  const v = await show(name, false, from); if (LOUD.has(name)) sound(name, away ? .22 : .9, false, from); pantTo(0);
+  await ended(v, .09); pose = end; if (away && next) return; await show(LOOP[end], true); pantTo(away ? .05 : .35);
 }
 async function go(p) { if (p === pose) return; if (pose !== 'sit') await play(OUT[pose], 'sit'); if (p !== 'sit') await play(INTO[p], p); }
 async function act(name) {
   if (busy) { next = name; return; }
-  busy = true; last = Date.now();
+  busy = true; last = Date.now(); const own = name[0] === '~';   // ~ : her own idea
   try {
-    if (name === 'stand') await go('up'); else if (name === 'sit') await go('sit'); else if (name === 'belly') { tickles = 0; await go('belly'); }
-    else { await go('sit'); if (name === 'fetch') await fetchBall(); else if (name === 'treat') await treat(); else await play(name, 'sit'); }
+    if (own) await IDEAS[name.slice(1)]();
+    else {
+      if (away) await comeBack(); else if (name === 'come') name = 'tilt';
+      if (name === 'come') wish = null; else if (name === 'stand') await go('up'); else if (name === 'sit') await go('sit'); else if (name === 'belly') { tickles = 0; await go('belly'); }
+      else { await go('sit'); if (name === 'fetch') { await fetchBall(); feel(-.14, .04); if (Math.random() < .35) wish = 'speak'; } else if (name === 'treat') { await treat(); feel(.1, .08); } else await play(name, 'sit'); }
+    }
   } catch (e) { console.warn(e); }
   busy = false; last = Date.now();
   if (next) { const n = next; next = null; act(n); }
+}
+
+/* ---------- a mind of her own ---------- */
+// e: how much energy she has, l: how loved she feels. Kept between visits.
+const mood = {e: .85, l: .5}; try { Object.assign(mood, JSON.parse(localStorage.getItem('beach-mood') || '{}')); mood.e = Math.max(mood.e, .6); } catch {}
+function feel(e, l) { mood.e = clamp(mood.e + e, .05, 1); mood.l = clamp(mood.l + l, .1, 1); try { localStorage.setItem('beach-mood', JSON.stringify(mood)); } catch {} }
+let wish = null, touched = Date.now(), awayTill = 0, gap = 5000, lastIdea = '';
+const rnd = (a, b) => a + Math.random() * (b - a), ease = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const reach = (v, f) => new Promise(done => { const t0 = Date.now(), t = setInterval(() => { if (seen[vids.indexOf(v)] * FPS >= f || v.ended || Date.now() - t0 > 9000) { clearInterval(t); done(); } }, 16); });
+const choose = o => { const k = Object.keys(o).filter(n => o[n] > 0 && n !== lastIdea); let q = Math.random() * k.reduce((a, n) => a + o[n], 0); for (const n of k) if ((q -= o[n]) <= 0) return lastIdea = n; return k[0]; };
+async function comeBack() {                              // she looks up and comes running
+  const X = place - 364; const v = await show('zoom', false, 66 / FPS, f => ({x: 376 + X * (1 - ease((f - 67) / 24))}));
+  away = false; pose = 'sit'; touched = Date.now(); sound('zoom', .8, false, 66 / FPS, RATE.zoom); pantTo(0); await ended(v, .09); await show('idle', true); pantTo(.35);
+}
+async function dash(to, skip = 0) {                      // gallops along the water's edge
+  if (pose !== 'up') await go('up'); if (next) return; const a = place, z = to < a ? -1 : 1, v = await show('dash', false, skip / FPS, f => ({x: a - 8 - 8 * z + (to - a) * ease((f - 9) / 30), z}));
+  splashing = 2; await new Promise(done => { const t = setInterval(() => { place = T[cur].x + 8 + 8 * z; if (next || v.ended || v.duration - v.currentTime < .06) { clearInterval(t); done(); } }, 16); }); splashing = 0;
+  if (!next) { place = to; await show('up', true); }
+}
+const idea = (n, end = 'sit') => () => play(n, end);
+const IDEAS = {
+  tilt: idea('tilt'), paw: idea('paw'), speak: idea('speak'), shake: idea('shake'), spin: idea('spin'), snap: idea('catch'), stand: () => go('up'), sit: () => go('sit'), belly: () => { tickles = 0; return go('belly'); }, come: comeBack,
+  async nap() { const v = await show('down', false, FROM.down / 24); pantTo(.12); for (let f = 0; !next && f < 66 && !v.ended;) { await wait(30); f = v.currentTime * FPS; v.playbackRate = f > 42 ? .2 : .85; } v.playbackRate = 1; await ended(v, .09); await show('idle', true); feel(.18, 0); pantTo(.35); },
+  async roam() {                                         // off down the beach by herself
+    await go('sit'); const X = rnd(-190, 210), v = await show('zoom', false, 9 / FPS, f => ({x: 376 + X * (X > 0 ? ease((f - 36) / 26) : ease((f - 34) / 18))})); sound('zoom', .7, false, 9 / FPS, RATE.zoom); pantTo(0);
+    await reach(v, 65.5); away = true; pose = 'up'; place = 364 + X; awayTill = Date.now() + rnd(25000, 55000); await show('up', true); feel(-.1, 0); pantTo(.05);
+  },
+  dash: () => { let to; do to = rnd(110, 640); while (Math.abs(to - place) < 190); return dash(to); },
+  async gone() { const side = place > 376; await dash(side ? 960 : -210); for (let k = 0; k < rnd(60, 160) && !next; k++) await wait(30); if (!next) { place = Math.random() < .5 ? 960 : -210; await dash(place > 0 ? rnd(330, 620) : rnd(130, 430), 11); } },
+  async splash() { if (pose !== 'up') await go('up'); if (next) return; const v = await show('drink', false, 0); splashing = 1; if (Math.random() < .6) sound('drink', .12); await ended(v, .09); splashing = 0; if (!next) await show('up', true); },
+};
+function think() {
+  if (document.hidden || busy || !ready) return; if (G && pose !== 'belly') return; const t = Date.now(), quiet = t - touched;
+  if (pose === 'belly') { heat = Math.max(0, heat - .06); vids[cur].playbackRate = .7 + heat * 1.6; if (t - last > 6000) act('~sit'); return; }
+  if (Q.has('still')) return; feel(.0012, -.0001);
+  if (wish && t - last > 900) { const w = wish; wish = null; return act('~' + w); }
+  if (t - last < gap) return;
+  if (away) {
+    gap = rnd(700, 3200);
+    if (t > awayTill) { wish = pick(['speak', 'paw', 'tilt']); return act('~come'); }
+    return act('~' + choose({splash: 3, dash: 3.4, speak: 1.6, snap: 1.2, shake: .8, nap: 1.4 * (1 - mood.e), gone: 1, tilt: .6}));
+  }
+  gap = rnd(3500, 8000);
+  if (pose === 'up' && Math.random() < .5) return act('~sit');
+  if (quiet > 20000 && mood.e > .3 && lastIdea !== 'roam' && Math.random() < .3 + quiet / 90000) { lastIdea = 'roam'; return act('~roam'); }
+  act('~' + choose({tilt: 1.2, paw: .5 + 1.4 * mood.l, speak: .5 + .9 * (1 - mood.l), shake: .6, spin: 1.5 * mood.e, snap: .7 * mood.e, stand: .7, belly: 1.3 * mood.l, nap: 1.8 * (1 - mood.e)}));
+}
+setInterval(think, 250);
+
+/* ---------- calling her: a two-note whistle ---------- */
+function whistle() {
+  if (!ac) return; const o = ac.createOscillator(), k = ac.createGain(), n = ac.currentTime + .02, q = o.frequency; o.type = 'sine';
+  q.setValueAtTime(1500, n); q.exponentialRampToValueAtTime(2300, n + .16); q.setValueAtTime(1700, n + .26); q.exponentialRampToValueAtTime(2700, n + .4); q.exponentialRampToValueAtTime(1500, n + .62);
+  k.gain.setValueAtTime(0, n); k.gain.linearRampToValueAtTime(.13, n + .03); k.gain.setValueAtTime(.13, n + .15); k.gain.linearRampToValueAtTime(0, n + .2); k.gain.setValueAtTime(0, n + .25); k.gain.linearRampToValueAtTime(.14, n + .29); k.gain.setValueAtTime(.14, n + .5); k.gain.linearRampToValueAtTime(0, n + .64);
+  o.connect(k).connect(ac.destination); o.start(n); o.stop(n + .7);
+}
+
+/* ---------- splashes and flying sand around her ---------- */
+let splashing = 0, drops = [];
+function drawDrops(dt) {
+  const f = seen[cur] * FPS, nose = splashing === 1 && now === 'drink' && f > 24 && f < 108, feet = splashing === 2 && now === 'dash' && f > 11 && f < 38;
+  if ((nose || feet) && Math.random() < dt * (nose ? 26 : 34)) {
+    const wet = washed > .52, x = nose ? place - 19 : T[cur].x + 8 - T[cur].z * rnd(-30, 40), y = nose ? 664 : 668;
+    for (let i = 0; i < 3; i++) drops.push({x: x + rnd(-7, 7), y, vx: rnd(-70, 70) - (feet ? T[cur].z * 50 : 0), vy: rnd(-190, -60), y0: y + rnd(-3, 7), r: rnd(.9, 2.3), c: wet ? '#f4fbffd0' : '#b98f63d0'});
+  }
+  for (const d of drops) { d.vy += 620 * dt; d.x += d.vx * dt; d.y += d.vy * dt; g.fillStyle = d.c; g.beginPath(); g.arc(d.x, d.y, d.r, 0, 7); g.fill(); }
+  drops = drops.filter(d => d.y < d.y0);
 }
 
 /* ---------- the ball ---------- */
@@ -175,12 +257,12 @@ const HOME = {x: 606, z: 1};
 // ball: x across at depth 1, z depth, h height, all in picture units at her feet
 const B = {x: HOME.x, z: 1, h: 0, roll: .6, r: 57, front: true, lip: 0, shade: 1, px: null}; let mode = 'rest', toss = null, drop = null;
 const FPS = 24, GO = 8, GRAB = 57, LET = 99;
-const MOUTH = [[56, 387, 521, 9.5], [59, 392, 541, 10], [62, 390, 556, 11.5], [64, 377, 521, 13], [66, 378, 534, 14], [68, 387, 586, 16], [70, 382, 630, 18], [72, 364, 589, 20], [74, 351, 598, 23], [76, 335, 700, 27], [78, 311, 860, 33], [79, 290, 912, 36], [80, 262, 898, 38], [81, 255, 826, 40], [82, 253, 748, 42], [84, 259, 643, 45], [86, 302, 608, 47], [88, 313, 574, 48], [90, 327, 572, 48], [93, 339, 573, 48], [107, 343, 575, 48]];
+const MOUTH = [[56, 385, 515, 9.5], [57, 387, 517, 9.5], [58, 387, 526, 10], [59, 393, 541, 10], [60, 397, 560, 10.5], [61, 397, 566, 11], [62, 391, 558, 11.5], [63, 383, 535, 12.5], [64, 377, 525, 13], [65, 374, 525, 13.5], [66, 377, 536, 14], [67, 383, 560, 15], [68, 386, 588, 16], [69, 385, 621, 17], [70, 382, 630, 18], [72, 364, 589, 20], [74, 351, 598, 23], [76, 335, 700, 27], [78, 311, 860, 33], [79, 290, 912, 36], [80, 262, 898, 38], [81, 255, 826, 40], [82, 253, 748, 42], [84, 259, 643, 45], [86, 302, 608, 47], [88, 313, 574, 48], [90, 327, 572, 48], [93, 339, 573, 48], [107, 343, 575, 48]];
 function mouth(f) { let i = MOUTH.findIndex(m => m[0] > f); if (i < 0) return MOUTH.at(-1); if (!i) return MOUTH[0]; const a = MOUTH[i - 1], b = MOUTH[i], k = (f - a[0]) / (b[0] - a[0]); return a.map((v, j) => v + (b[j] - v) * k); }
 async function fetchBall() {
   for (let k = 0; mode !== 'rest' && k < 150; k++) await wait(16);   // let the last throw settle
   const from = (GO - 1) / FPS, t = toss || {dx: 0}; mode = 'air'; B.t0 = performance.now(); B.curve = clamp(t.dx, -1, 1); B.v = null; navigator.vibrate?.(12);
-  let v; try { v = await show('zoom', false, from); } catch (e) { mode = 'rest'; throw e; } B.v = v; sound('zoom', .9); pantTo(0);
+  let v; try { v = await show('zoom', false, from); } catch (e) { mode = 'rest'; throw e; } B.v = v; sound('zoom', .9, false, from, RATE.zoom); pantTo(0);
   await ended(v, .09); if (mode === 'mouth') letGo(); await show('idle', true); pantTo(.35);
 }
 function letGo() { const m = mouth(107); mode = 'drop'; drop = {x: m[1], y: m[2] + 8, vy: 0, vx: 210, r: m[3]}; }
@@ -243,30 +325,31 @@ const pts = new Map(); let G = null, tapAt = 0, tapT, tickles = 0, heat = 0, rub
 const later = fn => { clearTimeout(tapT); tapT = setTimeout(fn, 260); };
 function down(e) {
   if (e.isPrimary && pts.size) { pts.clear(); clearTimeout(G?.hold); G = null; }   // a lost touch must not make this one count as two fingers
-  e.preventDefault(); wake(); kick(); last = Date.now(); const p = at(e); pts.set(e.pointerId, p); try { stage.setPointerCapture(e.pointerId); } catch {}
-  if (pts.size === 1) { G = {a: p, p, path: 0, t: e.timeStamp, n: 1}; G.hold = setTimeout(() => { if (G && G.path < 28 && G.n === 1 && pose !== 'belly') { G.held = true; navigator.vibrate?.(25); act('belly'); } }, 480); }
+  e.preventDefault(); wake(); kick(); last = touched = Date.now(); const p = at(e); pts.set(e.pointerId, p); try { stage.setPointerCapture(e.pointerId); } catch {}
+  if (pts.size === 1) { G = {a: p, p, path: 0, t: e.timeStamp, n: 1}; G.hold = setTimeout(() => { if (G && G.path < 28 && G.n === 1 && pose !== 'belly') { G.held = true; if (away) whistle(); navigator.vibrate?.(25); act('belly'); } }, 480); }
   else if (G) { G.n = Math.max(G.n, pts.size); G.a2 = p; G.m2 = p; clearTimeout(G.hold); clearTimeout(tapT); }
 }
 function move(e) {
   if (!pts.has(e.pointerId) || !G) return; const p = at(e), q = pts.get(e.pointerId), d = Math.hypot(p[0] - q[0], p[1] - q[1]); pts.set(e.pointerId, p);
   if (G.n > 1) { G.m2 = p; G.path += d; G.dy2 = (G.dy2 || 0) + p[1] - q[1]; return; }
-  G.path += d; G.p = p; last = Date.now(); const net = Math.hypot(p[0] - G.a[0], p[1] - G.a[1]);
-  if (pose === 'belly') { heat = Math.min(1, heat + d / 1500); if (now === 'belly') vids[cur].playbackRate = .7 + heat * 1.6; rubs += d; if (rubs > 330) { rubs = 0; heart(...p); navigator.vibrate?.(8); if (++tickles === 45) { act('spin'); } } return; }
-  if (G.path > 420 && G.path > net * 2 && onHer(p)) { G.rub = true; rubs += d; if (rubs > 380) { rubs = 0; heart(...p); navigator.vibrate?.(8); G.k = (G.k || 0) + 1; if (G.k % 9 === 0 && !busy) act('tilt'); } }
+  G.path += d; G.p = p; last = touched = Date.now(); const net = Math.hypot(p[0] - G.a[0], p[1] - G.a[1]);
+  if (pose === 'belly') { heat = Math.min(1, heat + d / 1500); if (now === 'belly') vids[cur].playbackRate = .7 + heat * 1.6; rubs += d; if (rubs > 330) { rubs = 0; heart(...p); feel(.002, .015); navigator.vibrate?.(8); if (++tickles === 45) { act('spin'); } } return; }
+  if (G.path > 420 && G.path > net * 2 && !away && onHer(p)) { G.rub = true; rubs += d; if (rubs > 380) { rubs = 0; heart(...p); feel(.002, .015); navigator.vibrate?.(8); G.k = (G.k || 0) + 1; if (G.k % 9 === 0 && !busy) act('tilt'); } }
 }
 function up(e) {
   if (e.type === 'pointerup') { wake(); kick(); }
   if (!pts.delete(e.pointerId) || pts.size || !G) return; const s = G; G = null; clearTimeout(s.hold); if (s.held || s.rub || e.type === 'pointercancel') return;
-  const T = e.timeStamp - s.t;   // when the finger really moved, not when the phone got round to it
-  if (s.n > 1) { const dy = s.dy2 || 0; if (Math.abs(dy) > 110) act(dy < 0 ? 'stand' : pose === 'sit' && !busy ? 'down' : 'sit'); else if (T < 600) act('speak'); return; }
+  const D = e.timeStamp - s.t;   // when the finger really moved, not when the phone got round to it
+  if (s.n > 1) { const dy = s.dy2 || 0; if (Math.abs(dy) > 110) act(dy < 0 ? 'stand' : pose === 'sit' && !busy ? 'down' : 'sit'); else if (D < 600) act('speak'); return; }
   const dx = s.p[0] - s.a[0], dy = s.p[1] - s.a[1], net = Math.hypot(dx, dy);
-  if (net > 90 && T < 1800) {
+  if (net > 90 && D < 1800) {
     if (pose === 'belly' && net < 200) return;
-    if (Math.abs(dy) > Math.abs(dx)) { if (dy < 0) { toss = {dx: dx / Math.max(200, -dy)}; if (now !== 'zoom') act('fetch'); } else act('down'); }
+    if (Math.abs(dy) > Math.abs(dx)) { if (dy < 0) { toss = {dx: dx / Math.max(200, -dy)}; if (now !== 'zoom' || away) act('fetch'); } else act('down'); }
     else act('spin'); return;
   }
   if (net > 40) return;
   if (pose === 'belly') { heat = Math.min(1, heat + .35); heart(...s.a); return; }
+  if (away) { feel(0, .02); if (e.timeStamp - tapAt < 340) { tapAt = 0; return act('treat'); } tapAt = e.timeStamp; whistle(); return act('come'); }
   const n = e.timeStamp; if (n - tapAt < 340) { tapAt = 0; clearTimeout(tapT); return act('treat'); }
   tapAt = n; const p = s.a; later(() => {
     if (busy && onHer(p)) heart(...p);
@@ -277,21 +360,16 @@ function up(e) {
 stage.addEventListener('pointerdown', down); stage.addEventListener('pointermove', move); stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
 for (const k of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(k, e => e.preventDefault(), {passive: false});
 
-/* ---------- a mind of her own ---------- */
-let gap = 14000;
-setInterval(() => {
-  if (document.hidden || busy) return; if (G && pose !== 'belly') return;
-  if (pose === 'belly') { heat = Math.max(0, heat - .06); vids[cur].playbackRate = .7 + heat * 1.6; if (Date.now() - last > 6000) act('sit'); return; }
-  if (Date.now() - last > gap) { last = Date.now(); gap = 12000 + Math.random() * 14000; act(pick(pose === 'up' ? ['sit'] : ['tilt', 'shake', 'speak', 'stand', 'down', 'tilt'])); }
-}, 250);
-
 /* ---------- waves: each one runs up the sand, stops, and slides back ---------- */
 const hash = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+let washed = 0;
 const PER = 6.4, amp = n => .74 + .26 * hash(n);
 function sea(t) {
   const n = Math.floor(t / PER), f = t / PER - n, a = amp(n), q = f < .4 ? Math.sin(f / .4 * Math.PI / 2) : 1 - ((f - .4) / .6) ** 1.8;
-  let wa = a * Math.min(1, f < .4 ? q : 1), wn = n; for (let k = 1; k < 4; k++) { const w = amp(n - k) - (k - 1 + f) * .13; if (w > wa) { wa = w; wn = n - k; } }
-  gl.uniform1f(U.run, a * q); gl.uniform1f(U.wetA, wa); gl.uniform1f(U.wetB, wn % 97); gl.uniform1f(U.age, clamp((f - .3) / .7)); gl.uniform1f(U.seed, n % 97);
+  // the last three waves each leave their own wet line, fading as it dries
+  const A = [a * (f < .4 ? q : 1), amp(n - 1) - f * .13, amp(n - 2) - (1 + f) * .13];
+  gl.uniform3f(U.wA, ...A); gl.uniform3f(U.wS, n % 97, (n - 1) % 97, (n - 2) % 97); gl.uniform3f(U.wK, 1, 1 - f / 2, (1 - f) / 2);
+  gl.uniform1f(U.run, a * q); gl.uniform1f(U.age, clamp((f - .3) / .7)); gl.uniform1f(U.seed, n % 97); washed = a * q;
 }
 
 /* ---------- every frame ---------- */
@@ -300,16 +378,16 @@ let prev = 0, ready = false;
 const seen = [0, 0], EXACT = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
 let lastGrab = 0;
 function grab(i, t) { if (i === cur) lastGrab = performance.now(); put(i + 1, vids[i]); seen[i] = Math.max(0, t); fresh[i] = true; }
-if (EXACT) vids.forEach((v, i) => { const src = () => v.currentSrc; const next = () => v.requestVideoFrameCallback((n, m) => { if (src() === v.src) grab(i, m.mediaTime); next(); }); next(); });
+if (EXACT) vids.forEach((v, i) => { const src = () => v.currentSrc; const next = () => v.requestVideoFrameCallback((n, m) => { if (src() === v.src && v.readyState >= 2 && (fresh[i] || m.mediaTime > want[i] - .05)) grab(i, m.mediaTime); next(); }); next(); });
 const shownFrame = () => seen[cur] * FPS;
 function frame(ms) {
   requestAnimationFrame(frame); const dt = Math.min(.05, (ms - prev) / 1000); prev = ms; const t = ms / 1000 + (+Q.get('t') || 0);
   if (!EXACT) vids.forEach((v, i) => { if (v.readyState >= 2 && !v.seeking && v.src && (v.currentTime !== seen[i] || !fresh[i]) && (i === cur || !v.paused)) grab(i, v.currentTime - .5 / FPS); });
   else { const v = vids[cur]; if (v.readyState >= 2 && !v.paused && performance.now() - lastGrab > 150 && Math.abs(v.currentTime - seen[cur]) > .02) grab(cur, v.currentTime - .5 / FPS); }
   fade += clamp((cur ? 1 : 0) - fade, -dt / .1, dt / .1);
-  pan += ((LEFT.has(now) ? 1 : 0) - pan) * Math.min(1, dt * 7); V[0] = X0 + (3 - X0) * pan; g.setTransform(D * S, 0, 0, D * S, -V[0] * D * S, -V[1] * D * S);
-  gl.uniform4f(U.view, ...V); gl.uniform1f(U.t, t % 4096); gl.uniform1f(U.mixB, fade); sea(t); moveBall(dt); drawBall(); gl.drawArrays(gl.TRIANGLES, 0, 3);
-  if (bits.length || bone || g.dirty) { g.clearRect(V[0], V[1], V[2], V[3]); g.dirty = bits.length || bone; if (bone) drawBone(); drawBits(dt); }
+  pan += ((LEFT.has(now) && !away ? 1 : 0) - pan) * Math.min(1, dt * 7); V[0] = X0 + (3 - X0) * pan; g.setTransform(D * S, 0, 0, D * S, -V[0] * D * S, -V[1] * D * S);
+  gl.uniform4f(U.view, ...V); gl.uniform1f(U.t, t % 4096); gl.uniform1f(U.mixB, fade); T.forEach((q, i) => { if (q.f && (i === cur || fade % 1)) Object.assign(q, q.f(seen[i] * FPS)); gl.uniform3f(i ? U.TB : U.TA, q.x, q.s, q.z); }); sea(t); moveBall(dt); drawBall(); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  if (bits.length || bone || drops.length || splashing || g.dirty) { g.clearRect(V[0], V[1], V[2], V[3]); g.dirty = bits.length || bone || drops.length; drawDrops(dt); if (bone) drawBone(); drawBits(dt); }
   if (!ready && fresh[cur] && beach.complete) { ready = true; cv.classList.add('on'); }
 }
 // Phones in low power mode will not start a video until they are touched.
@@ -322,8 +400,8 @@ async function start() {
   try { const u = await load('idle'); await beachUp; vids[0].src = u; vids[0].load(); vids[0].play().catch(() => {}); now = 'idle'; }
   catch { return setTimeout(start, 3000); }
   requestAnimationFrame(frame);
-  for (const n of ['zoom', 'catch', 'tilt', 'bellyin', 'belly', 'bellyout', 'spin', 'paw', 'shake', 'down', 'speak', 'stand', 'up', 'sit']) await load(n).catch(() => {});
+  for (const n of ['zoom', 'up', 'dash', 'catch', 'tilt', 'bellyin', 'belly', 'bellyout', 'spin', 'paw', 'shake', 'down', 'speak', 'stand', 'sit', 'drink']) await load(n).catch(() => {});
 }
 start();
-if (Q.has('test')) window.T = {act, B, get mode() { return mode; }, get now() { return now; }, get pose() { return pose; }, get busy() { return busy; }, vids, get cur() { return cur; }, seen};
+if (Q.has('test')) window.T = {act, B, get mode() { return mode; }, get now() { return now; }, get pose() { return pose; }, get busy() { return busy; }, vids, mood, T, IDEAS, get away() { return away; }, get place() { return place; }, set awayTill(v) { awayTill = v; }, set touched(v) { touched = v; }, get cur() { return cur; }, seen};
 }
